@@ -33,7 +33,7 @@
 constexpr long UploadTimeoutMs = 3000L;
 #define USER_AGENT (std::string("CrashReporter/") + VERSION + " (+https://github.com/darknight1050/CrashReporter)").c_str()
 
-std::string LibIl2CppBuildID;
+std::string LibIl2CppBuildID = "not_found";
 std::string GameVersion;
 
 modloader::ModInfo modInfo = {MOD_ID, VERSION, 0};
@@ -382,9 +382,9 @@ extern "C" __attribute__((visibility("default"))) void load() {
     auto gameVersion = UnityEngine::Application::get_version();
     if (gameVersion) GameVersion = std::string(gameVersion);
 
-    // Hook 10.0.0 drops leading zeroes in individual 32-bit chunks of the build ID.
-    LibIl2CppBuildID = ThreadDump::moduleBuildId(modloader_get_libil2cpp_path());
-    if (LibIl2CppBuildID.empty()) LibIl2CppBuildID = "not_found";
+    auto buildId = i2c::binary::get_build_id(modloader_get_libil2cpp_path());
+    if(buildId.has_value())
+        LibIl2CppBuildID = buildId.value();
     LOG_INFO("libil2cpp.so buildId: {}", LibIl2CppBuildID.c_str());
 
     uintptr_t libunity = i2c::binary::base_addr("libunity.so");

@@ -80,15 +80,9 @@ struct Module {
     std::string buildId;
 };
 
-std::vector<Module> loadedModules(char const* onlyPath = nullptr) {
+std::vector<Module> loadedModules() {
     std::vector<Module> modules;
-    struct Query {
-        std::vector<Module>& modules;
-        char const* path;
-    } query{modules, onlyPath};
     dl_iterate_phdr(+[](dl_phdr_info* info, size_t, void* opaque) {
-        auto& search = *static_cast<Query*>(opaque);
-        if (search.path && std::strcmp(info->dlpi_name, search.path) != 0) return 0;
         Module module{info->dlpi_addr, {}, info->dlpi_name, {}};
         if (module.name.empty()) module.name = "/proc/self/exe";
         for (unsigned i = 0; i < info->dlpi_phnum; ++i) {
@@ -121,9 +115,9 @@ std::vector<Module> loadedModules(char const* onlyPath = nullptr) {
                 at = next;
             }
         }
-        search.modules.push_back(std::move(module));
-        return search.path ? 1 : 0;
-    }, &query);
+        static_cast<std::vector<Module>*>(opaque)->push_back(std::move(module));
+        return 0;
+    }, &modules);
     return modules;
 }
 
@@ -142,13 +136,6 @@ void appendFrame(std::string& text, unsigned index, uintptr_t pc, std::vector<Mo
     if (found && !found->buildId.empty()) text += " (BuildId: " + found->buildId + ")";
     text += '\n';
 }
-}
-
-std::string ThreadDump::moduleBuildId(char const* path) {
-    if (!path) return {};
-    auto modules = loadedModules(path);
-    if (modules.empty()) return {};
-    return std::move(modules.front().buildId);
 }
 
 bool ThreadDump::initialize() {
