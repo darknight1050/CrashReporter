@@ -2,12 +2,12 @@
 
 
 #include "HMUI/Touchable.hpp"
-#include "bsml/shared/BSML-Lite/Creation/Layout.hpp"
+#include "bsml/BSML-Lite/Creation/Layout.hpp"
 #include "ModConfig.hpp"
 #include "CustomLogger.hpp"
-#include "beatsaber-hook/shared/utils.hpp"
+#include "beatsaber-hook/utils.hpp"
 #include "UnityEngine/Application.hpp"
-#include "libcurl/shared/curl.h"
+#include "libcurl/curl.h"
 #include <memory>
 #include <atomic>
 #include <thread>

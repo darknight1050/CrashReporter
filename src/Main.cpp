@@ -1,8 +1,8 @@
-#include "beatsaber-hook/shared/utils.hpp"
-#include "beatsaber-hook/shared/hooking.hpp"
-#include "beatsaber-hook/shared/binary.hpp"
+#include "beatsaber-hook/utils.hpp"
+#include "beatsaber-hook/hooking.hpp"
+#include "beatsaber-hook/binary.hpp"
 
-#include "scotland2/shared/loader.hpp"
+#include "scotland2/loader.hpp"
 
 #include "CustomLogger.hpp"
 #include "ConfigMigration.hpp"
@@ -18,9 +18,9 @@
 #include "CrashWatchdog.hpp"
 #include "ThreadDump.hpp"
 
-#include "libcurl/shared/curl.h"
-#include "libcurl/shared/easy.h"
-#include "bsml/shared/BSML.hpp"
+#include "libcurl/curl.h"
+#include "libcurl/easy.h"
+#include "bsml/BSML.hpp"
 #include <sys/mman.h>
 #include <sstream>
 #include <iomanip>

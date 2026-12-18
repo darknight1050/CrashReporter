@@ -10,13 +10,12 @@
       "includePath": [
         "${workspaceFolder}/",
         "${workspaceFolder}/include",
-        "${workspaceFolder}/shared",
         "${workspaceFolder}/extern/includes",
-        "${workspaceFolder}/extern/includes/codegen/include"
+        "${workspaceFolder}/extern/includes/bs-cordl"
       ],
       "name": "Quest",
       "cStandard": "c11",
-      "cppStandard": "c++20",
+      "cppStandard": "c++23",
       "intelliSenseMode": "clang-x64",
       "compileCommands": "${workspaceFolder}/build/compile_commands.json"
     }

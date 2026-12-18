@@ -2,25 +2,20 @@ param (
     [Parameter(Mandatory=$false)]
     [Switch]$debug_so,
     [Parameter(Mandatory=$false)]
-    [Switch]$log,
-    [Parameter(Mandatory=$false)]
-    [Switch]$docs
+    [Switch]$log
 )
-if ($docs.IsPresent) {
-    & $PSScriptRoot/build.ps1 -docs
-} else {
-    & $PSScriptRoot/build.ps1
-}
+& "$PSScriptRoot/build.ps1"
 if (-not ($LastExitCode -eq 0)) {
-    echo "build failed, not copying"
+    Write-Error "Build failed, skipping deployment"
     exit $LastExitCode
 }
 
-if ($debug.IsPresent) {
+if ($debug_so.IsPresent) {
     & adb push build/debug/libcrashreporter.so /sdcard/ModData/com.beatgames.beatsaber/Modloader/early_mods/libcrashreporter.so
 } else {
     & adb push build/libcrashreporter.so /sdcard/ModData/com.beatgames.beatsaber/Modloader/early_mods/libcrashreporter.so
 }
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 & adb shell am force-stop com.beatgames.beatsaber
 & adb shell am start com.beatgames.beatsaber/com.unity3d.player.UnityPlayerGameActivity

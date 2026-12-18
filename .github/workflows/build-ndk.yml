@@ -14,120 +14,80 @@ on:
       - "**.yml"
       - "!.github/workflows/build-ndk.yml"
       - "**.json"
-      - "!qpm.json"
+      - "!qpm2.json"
+      - "!qpm2.shared.json"
       - "!mod.template.json"
       - "**.txt"
       - "!CMakeLists.txt"
       - "**.ps1"
-      - "!build.ps1"
-      - "!createqmod.ps1"
+      - "!scripts/build.ps1"
       - "**.md"
       - ".gitignore"
   pull_request:
     branches: master
 
-env:
-  module_id: crashreporter
-  qmod_name: CrashReporter
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/checkout@v2
-        name: Checkout
-        with:
-          submodules: true
-          lfs: true
+      - uses: actions/checkout@v6
 
-      - uses: seanmiddleditch/gha-setup-ninja@v3
-
-      - name: Create ndkpath.txt
-        run: |
-          echo $ANDROID_NDK_HOME > ${GITHUB_WORKSPACE}/ndkpath.txt
-          cat ${GITHUB_WORKSPACE}/ndkpath.txt
-
-      # get version from pushed tag
-      - name: Extract version
+      - name: Get version from release tag
         if: startsWith(github.ref, 'refs/tags/v')
         id: version
-        run: |
-          echo "TAG=${GITHUB_REF#refs/tags/}" >> ${GITHUB_OUTPUT}
-          echo "VERSION=${GITHUB_REF#refs/tags/v}" >> ${GITHUB_OUTPUT}
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-      # if we don't have a tag, don't do anything special
-      - name: Setup qpm
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: Fernthedev/qpm-action@v1
+      - name: Set up QPM2
+        uses: Fernthedev/qpm-action@v2
         with:
-          workflow_token: ${{ secrets.GITHUB_TOKEN }}
-          restore: true
-          cache: true
-          publish: false
+          version: ${{ steps.version.outputs.version }}
 
-      # if we have a tag, we are making a qpm release
-      - name: Setup qpm for release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: Fernthedev/qpm-action@v1
-        with:
-          workflow_token: ${{ secrets.GITHUB_TOKEN }}
-          restore: true
-          cache: true
-          publish: false
-          version: ${{ steps.version.outputs.VERSION }}
-          tag: ${{ steps.version.outputs.TAG }}
-          qpm_release_bin: true
-          qpm_debug_bin: true
-          qpm_qmod: ${{ env.qmod_name }}.qmod
-
-      - name: Build & Create Qmod
+      - name: Build and verify CrashReporter
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 2
         run: |
-          cd ${GITHUB_WORKSPACE}
-          qpm s qmod
+          qpm2 qmod zip
+          unzip -t CrashReporter.qmod
+          unzip -p CrashReporter.qmod libcrashreporter.so | cmp - build/libcrashreporter.so
+          unzip -p CrashReporter.qmod mod.json | jq -e --slurpfile lock qpm2.shared.json '
+            $lock[0].restoredDependencies["bs-cordl"].restoredEnv as $game |
+            .id == "crashreporter" and
+            .version == $lock[0].config.version and
+            .packageId == $game.QMOD_GAME_ID and
+            .packageVersion == $game.QMOD_GAME_VERSION and
+            .modFiles == ["libcrashreporter.so"] and
+            .lateModFiles == [] and
+            (.dependencies | length > 0 and all(.[]; .required and (.downloadIfMissing | startswith("https://"))))'
+          cp build/debug/libcrashreporter.so build/debug_libcrashreporter.so
 
-      - name: Get Library Name
-        id: libname
-        run: |
-          cd ./build/
-          pattern="lib${module_id}*.so"
-          files=( $pattern )
-          echo "NAME=${files[0]}" >> ${GITHUB_OUTPUT}
-
-      - name: Rename debug artifact
-        run: mv "./build/debug/${{ steps.libname.outputs.NAME }}" "./build/debug_${{ steps.libname.outputs.NAME }}"
-
-      - name: Upload non-debug artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.libname.outputs.NAME }}
-          path: ./build/${{ steps.libname.outputs.NAME }}
+          name: libcrashreporter.so
+          path: build/libcrashreporter.so
           if-no-files-found: error
 
-      - name: Upload debug artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: debug_${{ steps.libname.outputs.NAME }}
-          path: ./build/debug_${{ steps.libname.outputs.NAME }}
+          name: debug_libcrashreporter.so
+          path: build/debug_libcrashreporter.so
           if-no-files-found: error
 
-      - name: Upload qmod artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: ${{env.qmod_name}}.qmod
-          path: ./${{ env.qmod_name }}.qmod
+          name: CrashReporter.qmod
+          path: CrashReporter.qmod
           if-no-files-found: error
 
-      # if we had a tag, we should make a release
       - name: Upload release artifacts
         if: startsWith(github.ref, 'refs/tags/v')
-        id: upload_file_release
-        uses: softprops/action-gh-release@v0.1.15
+        uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.version }}
+          tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
           files: |
-            ./build/${{ steps.libname.outputs.NAME }}
-            ./build/debug_${{ steps.libname.outputs.NAME }}
-            ./${{ env.qmod_name }}.qmod
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            build/libcrashreporter.so
+            build/debug_libcrashreporter.so
+            CrashReporter.qmod
