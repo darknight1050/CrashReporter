@@ -1,7 +1,7 @@
 #pragma once
 
 namespace UnityCrashHandler {
-    // Unity 6000.3.19f1 (Beat Saber 1.45.2/1.45.3). Each sequence must match exactly once.
+    // Verified on Quest Beat Saber 1.45.2, 1.45.3, 1.46.0 and 1.47.0. Each sequence must match exactly once.
     // mov w1/w25, #0x80c1; movk w1/w25, #8, lsl #16 (tombstone open flags).
     inline constexpr char createFlags[] = "21 18 90 52 01 01 a0 72 02 30 80 52";
     inline constexpr char reopenFlags[] = "39 18 90 52 19 01 a0 72";

@@ -1,96 +1,53 @@
-# include some defines automatically made by qpm
-include(qpm_defines.cmake)
+cmake_minimum_required(VERSION 3.25)
 
-cmake_minimum_required(VERSION 3.21)
-project(${COMPILE_ID})
-enable_language(ASM)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/qpm2.json" QPM_MANIFEST)
+string(JSON COMPILE_ID GET "${QPM_MANIFEST}" id)
+string(JSON MOD_VERSION GET "${QPM_MANIFEST}" version)
 
-# c++ standard
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
+    if(NOT DEFINED CMAKE_ANDROID_NDK)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ndkpath.txt")
+            file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/ndkpath.txt" CMAKE_ANDROID_NDK LIMIT_COUNT 1)
+        elseif(DEFINED ENV{ANDROID_NDK_HOME})
+            set(CMAKE_ANDROID_NDK "$ENV{ANDROID_NDK_HOME}")
+        elseif(DEFINED ENV{ANDROID_NDK_LATEST_HOME})
+            set(CMAKE_ANDROID_NDK "$ENV{ANDROID_NDK_LATEST_HOME}")
+        else()
+            message(FATAL_ERROR "Run qpm2 ndk resolve or set ANDROID_NDK_HOME before building")
+        endif()
+    endif()
+    file(TO_CMAKE_PATH "${CMAKE_ANDROID_NDK}" CMAKE_ANDROID_NDK)
+    set(CMAKE_TOOLCHAIN_FILE "${CMAKE_ANDROID_NDK}/build/cmake/android.toolchain.cmake")
+endif()
+set(ANDROID_PLATFORM 24)
+set(ANDROID_ABI arm64-v8a)
+set(ANDROID_STL c++_static)
+set(ANDROID_USE_LEGACY_TOOLCHAIN_FILE OFF)
+
+project(${COMPILE_ID} LANGUAGES C CXX ASM)
+include(cmake/qpm-toolchain.cmake)
+
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
+file(GLOB_RECURSE sources CONFIGURE_DEPENDS src/*.cpp src/*.c)
+add_library(${COMPILE_ID} SHARED ${sources} src/CrashStack.S)
+target_include_directories(${COMPILE_ID} PRIVATE . src include)
+target_compile_definitions(${COMPILE_ID} PRIVATE
+    MOD_ID="${COMPILE_ID}" VERSION="${MOD_VERSION}")
+target_compile_options(${COMPILE_ID} PRIVATE -frtti -fexceptions -fvisibility=hidden)
+target_link_options(${COMPILE_ID} PRIVATE -Wl,--exclude-libs,ALL -Wl,--no-undefined)
+set_target_properties(${COMPILE_ID} PROPERTIES
+    INTERPROCEDURAL_OPTIMIZATION_RELEASE ON
+    INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON
+    INTERPROCEDURAL_OPTIMIZATION_MINSIZEREL ON)
+target_link_libraries(${COMPILE_ID} PRIVATE log z dl)
+qpm_apply_toolchain(${COMPILE_ID})
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
-
-# define that stores the actual source directory
-set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
-set(INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
-
-# stop symbol leaking
-add_link_options(-Wl,--exclude-libs,ALL)
-# compile options used
-add_compile_options(-frtti -fPIE -fPIC -fexceptions -O3 -fvisibility=hidden)
-# compile definitions used
-add_compile_definitions(VERSION=\"${MOD_VERSION}\")
-add_compile_definitions(MOD_ID=\"${MOD_ID}\")
-
-# recursively get all src files
-RECURSE_FILES(cpp_file_list ${SOURCE_DIR}/*.cpp)
-RECURSE_FILES(c_file_list ${SOURCE_DIR}/*.c)
-# add all src files to compile
-add_library(
-    ${COMPILE_ID} 
-    SHARED 
-    ${cpp_file_list}
-    ${c_file_list}
-    ${SOURCE_DIR}/CrashStack.S
+add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${COMPILE_ID}>/debug"
+    COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:${COMPILE_ID}>" "$<TARGET_FILE_DIR:${COMPILE_ID}>/debug/"
+    COMMAND "${CMAKE_STRIP}" --strip-all "$<TARGET_FILE:${COMPILE_ID}>"
+    VERBATIM
 )
-
-target_include_directories(${COMPILE_ID} PRIVATE .)
-
-# add src dir as include dir
-target_include_directories(${COMPILE_ID} PRIVATE ${SOURCE_DIR})
-# add include dir as include dir
-target_include_directories(${COMPILE_ID} PRIVATE ${INCLUDE_DIR})
-# add shared dir as include dir
-target_include_directories(${COMPILE_ID} PUBLIC ${SHARED_DIR})
-# codegen includes 
-target_include_directories(${COMPILE_ID} PRIVATE ${EXTERN_DIR}/includes/${CODEGEN_ID}/include)
-# rapidjson includes 
-target_include_directories(${COMPILE_ID} PRIVATE ${EXTERN_DIR}/includes/beatsaber-hook/shared/rapidjson/include)
-
-target_link_libraries(${COMPILE_ID} PRIVATE -llog -lz)
-# add extern stuff like libs and other includes
-include(extern.cmake)
-
-add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-            COMMAND ${CMAKE_STRIP} -g -S -d --strip-all
-            "lib${COMPILE_ID}.so" -o "stripped_lib${COMPILE_ID}.so"
-            COMMENT "Strip debug symbols done on final binary.")
-        
-add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory debug
-        COMMENT "Make directory for debug symbols"
-        )
-
-add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E rename lib${COMPILE_ID}.so debug/lib${COMPILE_ID}.so
-            COMMENT "Move and rename the debug lib to debug folder since it has debug symbols"
-            )
-
-add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E rename stripped_lib${COMPILE_ID}.so lib${COMPILE_ID}.so
-            COMMENT "Rename the stripped lib to regular"
-            )
-
-foreach(so_file ${so_list})
-    cmake_path(GET so_file FILENAME file)
-
-    add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy ${so_file} debug/${file}
-        COMMENT "Copy so files for ndk stack"
-    )
-
-    add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-            COMMAND ${CMAKE_STRIP} -g -S -d --strip-all ${so_file} -o ${file}
-            COMMENT "Strip debug symbols from the dependencies")
-endforeach()
-
-foreach(a_file ${a_list})
-cmake_path(GET a_file FILENAME file)
-
-add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy ${a_file} debug/${file}
-    COMMENT "Copy a files for ndk stack")
-endforeach()

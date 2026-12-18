@@ -59,3 +59,6 @@ mod.json
 /BuildTools
 *.qmod
 .cache/
+!cmake/qpm-toolchain.cmake
+/toolchain.json
+*.qpkg
